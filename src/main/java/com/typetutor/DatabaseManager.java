@@ -14,15 +14,23 @@ public class DatabaseManager {
 
     private Connection connection;
 
-    // MySQL Configuration (modify these for your setup)
-    private static final String MYSQL_URL = "jdbc:mysql://localhost:3306/typetutor_db";
-    private static final String MYSQL_USER = "root";
-    private static final String MYSQL_PASSWORD = "Shasi$2006";
+    // MySQL Configuration (modify via environment variables for your setup)
+    private static final String ENV_DB_URL = "TYPETUTOR_DB_URL";
+    private static final String ENV_DB_USER = "TYPETUTOR_DB_USER";
+    private static final String ENV_DB_PASSWORD = "TYPETUTOR_DB_PASSWORD";
+
+    private final String mysqlUrl;
+    private final String mysqlUser;
+    private final String mysqlPassword;
 
     /**
      * Constructor - Initialize database connection
      */
     public DatabaseManager() {
+        this.mysqlUrl = envOrDefault(ENV_DB_URL, "jdbc:mysql://localhost:3306/typetutor_db");
+        this.mysqlUser = envOrDefault(ENV_DB_USER, "root");
+        this.mysqlPassword = envOrDefault(ENV_DB_PASSWORD, "");
+
         try {
             connectToDatabase();
             createTables();
@@ -37,64 +45,70 @@ public class DatabaseManager {
      * Establish database connection
      */
     private void connectToDatabase() throws SQLException {
-        connection = DriverManager.getConnection(MYSQL_URL, MYSQL_USER, MYSQL_PASSWORD);
+        connection = DriverManager.getConnection(mysqlUrl, mysqlUser, mysqlPassword);
+        System.out.println("Connected to database at " + mysqlUrl + " as " + mysqlUser);
     }
 
     /**
      * Create necessary tables if they don't exist
      */
     private void createTables() throws SQLException {
-        Statement stmt = connection.createStatement();
+        try (Statement stmt = connection.createStatement()) {
 
-        // Users table
-        String createUsersTable = "CREATE TABLE IF NOT EXISTS users (" +
-                "user_id INTEGER PRIMARY KEY AUTO_INCREMENT, " +
-                "username VARCHAR(50) UNIQUE NOT NULL, " +
-                "created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP" +
-                ")";
+            // Users table
+            String createUsersTable = "CREATE TABLE IF NOT EXISTS users (" +
+                    "user_id INTEGER PRIMARY KEY AUTO_INCREMENT, " +
+                    "username VARCHAR(50) UNIQUE NOT NULL, " +
+                    "created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP" +
+                    ")";
 
-        // Test results table
-        String createResultsTable = "CREATE TABLE IF NOT EXISTS test_results (" +
-                "result_id INTEGER PRIMARY KEY AUTO_INCREMENT, " +
-                "user_id INTEGER, " +
-                "test_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP, " +
-                "difficulty VARCHAR(20), " +
-                "duration_seconds INTEGER, " +
-                "wpm DECIMAL(5,2), " +
-                "raw_wpm DECIMAL(5,2), " +
-                "accuracy DECIMAL(5,2), " +
-                "consistency DECIMAL(5,2), " +
-                "correct_chars INTEGER, " +
-                "total_chars INTEGER, " +
-                "missed_chars INTEGER, " +
-                "extra_chars INTEGER, " +
-                "FOREIGN KEY(user_id) REFERENCES users(user_id)" +
-                ")";
+            // Test results table
+            String createResultsTable = "CREATE TABLE IF NOT EXISTS test_results (" +
+                    "result_id INTEGER PRIMARY KEY AUTO_INCREMENT, " +
+                    "user_id INTEGER, " +
+                    "test_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP, " +
+                    "difficulty VARCHAR(20), " +
+                    "duration_seconds INTEGER, " +
+                    "wpm DECIMAL(5,2), " +
+                    "raw_wpm DECIMAL(5,2), " +
+                    "accuracy DECIMAL(5,2), " +
+                    "consistency DECIMAL(5,2), " +
+                    "correct_chars INTEGER, " +
+                    "total_chars INTEGER, " +
+                    "missed_chars INTEGER, " +
+                    "extra_chars INTEGER, " +
+                    "FOREIGN KEY(user_id) REFERENCES users(user_id)" +
+                    ")";
 
-        // WPM history table (for graph data)
-        String createWpmHistoryTable = "CREATE TABLE IF NOT EXISTS wpm_history (" +
-                "history_id INTEGER PRIMARY KEY AUTO_INCREMENT, " +
-                "result_id INTEGER, " +
-                "second INTEGER, " +
-                "wpm DECIMAL(5,2), " +
-                "raw_wpm DECIMAL(5,2), " +
-                "FOREIGN KEY(result_id) REFERENCES test_results(result_id)" +
-                ")";
+            // WPM history table (for graph data)
+            String createWpmHistoryTable = "CREATE TABLE IF NOT EXISTS wpm_history (" +
+                    "history_id INTEGER PRIMARY KEY AUTO_INCREMENT, " +
+                    "result_id INTEGER, " +
+                    "second INTEGER, " +
+                    "wpm DECIMAL(5,2), " +
+                    "raw_wpm DECIMAL(5,2), " +
+                    "FOREIGN KEY(result_id) REFERENCES test_results(result_id)" +
+                    ")";
 
-        // Error history table
-        String createErrorHistoryTable = "CREATE TABLE IF NOT EXISTS error_history (" +
-                "error_id INTEGER PRIMARY KEY AUTO_INCREMENT, " +
-                "result_id INTEGER, " +
-                "second INTEGER, " +
-                "error_count INTEGER, " +
-                "FOREIGN KEY(result_id) REFERENCES test_results(result_id)" +
-                ")";
+            // Error history table
+            String createErrorHistoryTable = "CREATE TABLE IF NOT EXISTS error_history (" +
+                    "error_id INTEGER PRIMARY KEY AUTO_INCREMENT, " +
+                    "result_id INTEGER, " +
+                    "second INTEGER, " +
+                    "error_count INTEGER, " +
+                    "FOREIGN KEY(result_id) REFERENCES test_results(result_id)" +
+                    ")";
 
-        stmt.execute(createUsersTable);
-        stmt.execute(createResultsTable);
-        stmt.execute(createWpmHistoryTable);
-        stmt.execute(createErrorHistoryTable);
-        stmt.close();
+            stmt.execute(createUsersTable);
+            stmt.execute(createResultsTable);
+            stmt.execute(createWpmHistoryTable);
+            stmt.execute(createErrorHistoryTable);
+        }
+    }
+
+    private String envOrDefault(String key, String defaultValue) {
+        String value = System.getenv(key);
+        return (value == null || value.isBlank()) ? defaultValue : value;
     }
 
     /**
